@@ -109,14 +109,15 @@ function SignInDialog(props: { open: boolean; available: boolean | null; onClose
         onSubmit={async (e) => {
           e.preventDefault();
           if (unavailable) return;
-          const f = e.currentTarget.elements as unknown as { name: HTMLInputElement; premium: HTMLInputElement };
+          const form = e.currentTarget;
+          const f = form.elements as unknown as { name: HTMLInputElement; premium: HTMLInputElement };
           setBusy(true);
           try {
             const d = await api<{ user: User }>("/api/session", {
               method: "POST",
               body: { name: f.name.value, premium: f.premium.checked },
             });
-            e.currentTarget?.reset();
+            form.reset();
             props.onSignedIn(d.user);
           } catch (x) {
             setError((x as Error).message);

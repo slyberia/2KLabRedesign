@@ -56,7 +56,7 @@ export type SaveStatus =
  * on sign-in. Unsaved keys stay pending until the server confirms them, and are retried.
  */
 export function useProgress() {
-  const { user, available, ready } = useAccount();
+  const { user, available } = useAccount();
   const [store, setStore] = useState<Store>(() => {
     const local = readLocal();
     return local.owner === null ? local.progress : {};
@@ -65,71 +65,94 @@ export function useProgress() {
   const owner = useRef<string | null>(null);
   const pending = useRef<Store>({});
   const storeRef = useRef(store);
-  storeRef.current = store;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [synced, setSynced] = useState(false);
-  const signedIn = useRef(false);
-  signedIn.current = !!user;
+  const syncedRef = useRef(false);
+  const generation = useRef(0);
+  const inFlight = useRef<number | null>(null);
+  const currentUser = useRef(user);
+  currentUser.current = user;
+
+  const show = useCallback((next: Store) => {
+    storeRef.current = next;
+    writeLocal({ owner: owner.current, progress: next });
+    setStore(next);
+  }, []);
 
   const push = useCallback(async () => {
     const keys = Object.keys(pending.current) as Key[];
-    if (!owner.current || !keys.length) return; // not synced yet: the sync sends pending keys
+    if (!user || currentUser.current?.id !== user.id || owner.current !== user.id || !syncedRef.current || !keys.length) return;
+    const epoch = generation.current;
+    if (inFlight.current === epoch) return;
+    inFlight.current = epoch;
+    const active = () => generation.current === epoch && currentUser.current?.id === user.id;
     const body: Store = { ...pending.current };
     setStatus({ kind: "saving" });
     try {
-      await api("/api/progress", { method: "PUT", body: { progress: body } });
-      // clear only what was sent and not changed again since
-      for (const k of keys) if (pending.current[k]?.at === body[k]!.at) delete pending.current[k];
-      setStatus({ kind: "saved", name: user?.name ?? "" });
+      const d = await api<{ progress: Store }>("/api/progress", { method: "PUT", body: { progress: body } });
+      if (!active()) return;
+      for (const k of keys) if (pending.current[k] === body[k]) delete pending.current[k];
+      show({ ...d.progress, ...pending.current });
+      setStatus({ kind: "saved", name: user.name });
+      clearTimeout(timer.current);
       if (Object.keys(pending.current).length) timer.current = setTimeout(push, SAVE_DELAY);
     } catch (x) {
+      if (!active()) return;
       setStatus({ kind: "error", message: `Couldn’t save: ${(x as Error).message}. Retrying…` });
+      clearTimeout(timer.current);
       timer.current = setTimeout(push, RETRY_DELAY);
+    } finally {
+      if (inFlight.current === epoch) inFlight.current = null;
     }
-  }, [user]);
+  }, [user, show]);
 
-  // Account changes: sync on sign-in, clear the browser copy on sign-out.
+  // Every account transition invalidates older requests and retry timers. Even an interrupted first
+  // sync retains this account's local changes and retries rather than keeping them anonymous.
   useEffect(() => {
-    let live = true;
-    ready.then(async () => {
-      if (!live) return;
-      const local = readLocal();
-      if (!user) {
-        if (owner.current || local.owner) {
-          // signed out (here or on another page): never show or keep another account's progress
-          writeLocal({ owner: null, progress: {} });
-          setStore({});
-        }
-        owner.current = null;
-        pending.current = {};
-        setSynced(true);
-        setStatus(available === false ? { kind: "local" } : { kind: "local-signin" });
-        return;
-      }
-      setStatus({ kind: "syncing" });
-      // Merge only progress this account owns, or progress marked while signed out.
-      const mine = local.owner === null || local.owner === user.id ? local.progress : {};
-      const sent: Store = { ...mine, ...pending.current };
-      try {
-        const d = await api<{ progress: Store }>("/api/progress", { method: "PUT", body: { progress: sent } });
-        if (!live) return;
-        owner.current = user.id;
-        // keys marked while the sync was in flight stay pending and win locally
-        for (const k of Object.keys(pending.current) as Key[]) if (pending.current[k]?.at === sent[k]?.at) delete pending.current[k];
-        const merged = { ...d.progress, ...pending.current };
-        writeLocal({ owner: user.id, progress: merged });
-        setStore(merged);
-        setStatus({ kind: "saved", name: user.name });
-        if (Object.keys(pending.current).length) timer.current = setTimeout(push, SAVE_DELAY);
-      } catch (x) {
-        if (live) setStatus({ kind: "error", message: `Couldn’t sync: ${(x as Error).message}` });
-      }
+    if (available === null) return;
+    const epoch = ++generation.current;
+    const active = () => generation.current === epoch && currentUser.current?.id === user?.id;
+    clearTimeout(timer.current);
+    syncedRef.current = false;
+    setSynced(false);
+    const local = readLocal();
+    pending.current = {};
+    if (!user) {
+      const anonymous = owner.current || local.owner ? {} : local.progress;
+      owner.current = null;
+      show(anonymous);
+      syncedRef.current = true;
       setSynced(true);
-    });
-    return () => { live = false; };
-  }, [user, ready, available, push]);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
+      setStatus(available === false ? { kind: "local" } : { kind: "local-signin" });
+    } else {
+      owner.current = user.id;
+      show(local.owner === null || local.owner === user.id ? local.progress : {});
+      const sync = async () => {
+        if (!active()) return;
+        setStatus({ kind: "syncing" });
+        const sent = { ...storeRef.current, ...pending.current };
+        try {
+          const d = await api<{ progress: Store }>("/api/progress", { method: "PUT", body: { progress: sent } });
+          if (!active()) return;
+          for (const k of Object.keys(pending.current) as Key[]) if (pending.current[k] === sent[k]) delete pending.current[k];
+          show({ ...d.progress, ...pending.current });
+          syncedRef.current = true;
+          setSynced(true);
+          setStatus({ kind: "saved", name: user.name });
+          if (Object.keys(pending.current).length) timer.current = setTimeout(push, SAVE_DELAY);
+        } catch (x) {
+          if (!active()) return;
+          setStatus({ kind: "error", message: `Couldn’t sync: ${(x as Error).message}. Retrying…` });
+          timer.current = setTimeout(sync, RETRY_DELAY);
+        }
+      };
+      void sync();
+    }
+    return () => {
+      generation.current++;
+      clearTimeout(timer.current);
+    };
+  }, [user, available, push, show]);
 
   const get = useCallback(<K extends Key>(k: K): ProgressValues[K] => {
     const e = store[k];
@@ -138,15 +161,19 @@ export function useProgress() {
 
   const set = useCallback(<K extends Key>(k: K, v: ProgressValues[K]) => {
     const entry: Entry = { v, at: Date.now() };
+    const id = currentUser.current?.id ?? null;
+    // A render can precede the effect resetting the owner. Never edit the previous user's copy.
+    if (id !== owner.current) return;
     const next = { ...storeRef.current, [k]: entry };
-    setStore(next);
-    writeLocal({ owner: owner.current, progress: next });
-    if (signedIn.current) {
+    show(next);
+    if (id) {
       pending.current[k] = entry;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(push, SAVE_DELAY);
+      if (syncedRef.current) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(push, SAVE_DELAY);
+      }
     }
-  }, [push]);
+  }, [push, show]);
 
   return { get, set, status, synced };
 }

@@ -131,6 +131,23 @@ test.describe("Game Details", () => {
     await expect(page.getByRole("radiogroup", { name: "Your REP level" }).locator('[aria-checked="true"]')).toHaveCount(0);
   });
 
+  test("first account sync retries after a temporary server failure", async ({ page }) => {
+    await page.goto("/game-details?track=rep#rewards");
+    await node(page, "Your REP level", /^Veteran IV:/).click();
+    let refused = false;
+    await page.route("**/api/progress", async (route) => {
+      if (route.request().method() === "PUT" && !refused) {
+        refused = true;
+        await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"Storage busy"}' });
+      } else await route.continue();
+    });
+    await openSignIn(page);
+    await signIn(page, uniqueName("Retry"));
+    await expect(page.getByText(/Couldn’t sync.*Retrying/)).toBeVisible();
+    await expect(page.getByText(/Saved to your demo account/)).toBeVisible({ timeout: 15_000 });
+    expect((await (await page.request.get("/api/progress")).json()).progress.rep.v).toBe(18);
+  });
+
   test("progress marked while signed out joins the account on sign-in", async ({ page }) => {
     await page.goto("/game-details?track=lifetime#rewards");
     await node(page, "Lifetime Challenges completed", /^200 challenges:/).click();
