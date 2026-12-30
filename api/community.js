@@ -1,4 +1,4 @@
-import { handle, json, body, readSession } from "../lib/http.js";
+import { handle, json, body, onlyFields, readSession } from "../lib/http.js";
 import { requireUser, getAccount, newId, update, err } from "../lib/accounts.js";
 import { store } from "../lib/store.js";
 
@@ -11,7 +11,7 @@ function view(list, me) {
     return { id: b.id, name: b.name, preset: b.preset, a: b.a, archetype: b.archetype, position: b.position,
       ownerName: b.ownerName, createdAt: b.createdAt, ratingCount: votes.length,
       rating: votes.length ? Math.round((votes.reduce((x, y) => x + y, 0) / votes.length) * 10) / 10 : null,
-      mine: !!me && b.owner === me.id, myRating: me ? (b.ratings || {})[me.id] ?? null : null,
+      mine: !!me && b.owner === me.id, myRating: me ? (Object.hasOwn(b.ratings || {}, me.id) ? b.ratings[me.id] : null) : null,
       sourceId: me && b.owner === me.id ? b.sourceId : undefined };      // only the owner sees which saved build it came from
   });
 }
@@ -24,8 +24,9 @@ export default handle({
   },
   async POST(request) {
     const me = await requireUser(request);
-    const b = await body(request);
+    const b = await body(request, ["action", "buildId", "id", "stars"]);
     if (b.action === "publish") {                       // publish one of your saved builds
+      onlyFields(b, ["action", "buildId"]);
       const saved = (me.builds || []).find((x) => x.id === b.buildId);
       if (!saved) throw err(404, "Saved build not found");
       const data = await update(PATH, { builds: [] }, (d) => {
@@ -39,7 +40,8 @@ export default handle({
     }
     if (b.action === "rate") {                          // Premium only, as on the live site; not your own build
       if (!me.premium) throw err(403, "Rating builds is a Premium feature");
-      const stars = Number(b.stars);
+      onlyFields(b, ["action", "id", "stars"]);
+      const stars = b.stars;
       if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw err(400, "Rating must be 1-5 stars");
       const data = await update(PATH, { builds: [] }, (d) => {
         const t = d.builds.find((x) => x.id === b.id); if (!t) throw err(404, "Build not found");

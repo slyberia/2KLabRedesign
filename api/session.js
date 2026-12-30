@@ -8,7 +8,8 @@ export default handle({
     return json({ user: a ? publicUser(a) : null });
   },
   async POST(request) {
-    const b = await body(request);
+    const b = await body(request, ["name", "premium"]);
+    if (b.premium !== undefined && typeof b.premium !== "boolean") throw err(400, "premium must be a boolean");
     const { display, slug } = slugFor(b.name);
     const fresh = { __new: true, id: slug, name: display, premium: !!b.premium, createdAt: Date.now(), progress: {}, builds: [] };
     // existing account: loaded as-is (its Premium flag stays as created); new account: written once

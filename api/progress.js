@@ -10,7 +10,7 @@ export default handle({
   },
   async PUT(request) {
     const a = await requireUser(request);
-    const b = await body(request);
+    const b = await body(request, ["progress"]);
     const acct = await update(accountPath(a.id), a, (d) => { d.progress = d.progress || {}; return mergeProgress(d.progress, b.progress); });
     return json({ progress: acct.progress });
   },

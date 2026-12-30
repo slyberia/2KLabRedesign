@@ -9,7 +9,7 @@ export default handle({
   },
   async POST(request) {
     const a = await requireUser(request);
-    const build = { id: newId(), ...normalizeBuild(await body(request)), createdAt: Date.now() };
+    const build = { id: newId(), ...normalizeBuild(await body(request, ["name", "preset", "a"])), createdAt: Date.now() };
     await update(accountPath(a.id), a, (d) => {
       d.builds = d.builds || [];
       if (d.builds.length >= MAX_BUILDS) throw err(409, `You can save up to ${MAX_BUILDS} builds`);
