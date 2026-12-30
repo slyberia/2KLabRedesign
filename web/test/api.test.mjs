@@ -74,6 +74,7 @@ describe("writes", () => {
     const body = { name: "No Origin" };
     expect((await call(session, "POST", "/api/session", { body, origin: null })).status).toBe(403);
     expect((await call(session, "POST", "/api/session", { body, origin: "https://evil.test" })).status).toBe(403);
+    expect((await call(session, "POST", "/api/session", { body, origin: "https://lab.test" })).status).toBe(403);
     expect((await call(session, "DELETE", "/api/session", { origin: null })).status).toBe(403);
     expect((await call(session, "POST", "/api/session", { body })).status).toBe(200);
   });
