@@ -1,9 +1,11 @@
 # NBA2KLab redesign: functional mockup
 
 An unofficial redesign of nba2klab.com by Kyle Semple: AI-assisted design and web development. Not affiliated with NBA2KLab.
-**Start with [HANDOVER.md](HANDOVER.md)** for goals, domain rules, reference values and the React/TypeScript rebuild plan.
+**Start with [COMPLETION.md](COMPLETION.md)** for release status, [RELEASE.md](RELEASE.md) for the deployment checklist, and [CASE_STUDY.md](CASE_STUDY.md) for portfolio context.
 
-A redesign of nba2klab.com: eight pages built with React + TypeScript, plus a small API for demo accounts.
+See [HANDOVER.md](HANDOVER.md) for goals, domain rules, reference values and the React/TypeScript rebuild plan.
+
+Eight pages built with React + TypeScript, plus a small API for demo accounts. Kyle directed scope, product and design decisions, reviewed AI-assisted implementation and identified defects.
 
 **Demo accounts only.** This mockup can't reach real 2KLab accounts, so sign-in takes a display name
 with no password; the same name reaches the same account. Don't enter personal information.
@@ -25,7 +27,7 @@ The [Dribble Lab](web/DRIBBLE_LAB.md) adds animated controller instructions, liv
 
 ## Checks
 CI (`.github/workflows/ci.yml`) runs typecheck, unit and API tests, the build, and the Playwright
-browser tests on every pull request. Not yet deployed: the Vercel settings in `vercel.json` (clean
+browser tests on every pull request and on pushes to the completion branch. Not yet deployed: the Vercel settings in `vercel.json` (clean
 URLs, security headers, Functions) and the real Blob integration test can only be verified once a
 Vercel project and Blob store exist.
 

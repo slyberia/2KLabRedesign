@@ -2,7 +2,7 @@
 
 The static site (repo root) rebuilt with Vite + React + TypeScript, following `../HANDOVER.md`.
 Each page is its own entry, served at a clean URL: `/`, `/builds`, `/builder`, `/reference-table`,
-`/mycareer`, `/shooting`, `/game-details`. Query strings and hashes are the ones in HANDOVER.md
+`/mycareer`, `/shooting`, `/game-details`, `/dribble-lab`. Query strings and hashes are the ones in HANDOVER.md
 section 8. Old `.html` links redirect (308) to the clean path with their query and hash kept:
 `cleanUrls` in `../vercel.json` in production, and a matching plugin in `vite.config.ts` for
 dev and preview.
